@@ -1,0 +1,149 @@
+local Players    = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace  = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+
+-- ══════════════════════════════════════════════
+--  CONFIG
+-- ══════════════════════════════════════════════
+local DETECTION_RANGE = 2500
+local HITBOX_BONUS    = 200
+
+-- ══════════════════════════════════════════════
+--  BRAINROT FINDER
+-- ══════════════════════════════════════════════
+local function getAllBrainrots()
+	local list = {}
+	for _, cName in ipairs({"ActiveBrainrots","ArenaBrainrots","SpawnedBrainrots"}) do
+		local c = workspace:FindFirstChild(cName)
+		if c then
+			for _, child in ipairs(c:GetDescendants()) do
+				if child:IsA("Model") then
+					local p = child.Parent
+					if p == c or (p and p.Parent == c) then table.insert(list, child) end
+				end
+			end
+			if #list > 0 then break end
+		end
+	end
+	if #list == 0 then
+		for _, cName in ipairs({"Arena","ArenaMap","ArenaFolder"}) do
+			local c = workspace:FindFirstChild(cName)
+			if c then
+				for _, obj in ipairs(c:GetDescendants()) do
+					if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then table.insert(list, obj) end
+				end
+				if #list > 0 then break end
+			end
+		end
+	end
+	if #list == 0 then
+		local myChar = player.Character
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("Model") and obj ~= myChar and obj:FindFirstChildOfClass("Humanoid") then
+				local isPlayer = false
+				for _, p in ipairs(Players:GetPlayers()) do if p.Character == obj then isPlayer = true; break end end
+				if not isPlayer then table.insert(list, obj) end
+			end
+		end
+	end
+	return list
+end
+
+local function getRootPart(model)
+	if not model then return nil end
+	return model.PrimaryPart
+		or model:FindFirstChild("HumanoidRootPart")
+		or model:FindFirstChild("RootPart")
+		or model:FindFirstChild("Torso")
+		or model:FindFirstChild("UpperTorso")
+		or model:FindFirstChildWhichIsA("BasePart")
+end
+
+local function findNearest()
+	local char = player.Character
+	if not char then return nil end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not root then return nil end
+	local origin = root.Position
+	local all = getAllBrainrots()
+	local best, bestDist = nil, math.huge
+	for _, model in ipairs(all) do
+		if model and model.Parent then
+			local cd = math.huge
+			for _, part in ipairs(model:GetDescendants()) do
+				if part:IsA("BasePart") then
+					local d = (part.Position - origin).Magnitude - HITBOX_BONUS
+					if d < cd then cd = d end
+				end
+			end
+			if cd == math.huge then
+				local rp = getRootPart(model)
+				if rp then cd = (rp.Position - origin).Magnitude - HITBOX_BONUS end
+			end
+			if cd <= DETECTION_RANGE and cd < bestDist then
+				bestDist = cd
+				best = model
+			end
+		end
+	end
+	return best
+end
+
+-- ══════════════════════════════════════════════
+--  ESP: SELECTIONBOX + NOMBRE
+-- ══════════════════════════════════════════════
+local selBox = Instance.new("SelectionBox")
+selBox.LineThickness    = 0.08
+selBox.Color3           = Color3.fromRGB(0, 255, 255)
+selBox.SurfaceColor3    = Color3.fromRGB(0, 255, 255)
+selBox.SurfaceTransparency = 0.75
+selBox.Parent = workspace
+
+-- BillboardGui para el nombre
+local billboard = Instance.new("BillboardGui")
+billboard.Name            = "ESPName"
+billboard.Size            = UDim2.new(0, 120, 0, 30)
+billboard.StudsOffset     = Vector3.new(0, 3, 0)
+billboard.AlwaysOnTop     = true
+billboard.ResetOnSpawn    = false
+billboard.Parent          = workspace
+
+local nameLabel = Instance.new("TextLabel")
+nameLabel.Size                = UDim2.new(1, 0, 1, 0)
+nameLabel.BackgroundTransparency = 1
+nameLabel.Font                = Enum.Font.GothamBold
+nameLabel.TextSize            = 14
+nameLabel.TextColor3          = Color3.fromRGB(0, 255, 255)
+nameLabel.TextStrokeTransparency = 0.4
+nameLabel.TextStrokeColor3    = Color3.fromRGB(0, 0, 0)
+nameLabel.Text                = ""
+nameLabel.Parent              = nameLabel.Parent or billboard
+
+nameLabel.Parent = billboard
+
+-- ══════════════════════════════════════════════
+--  LOOP
+-- ══════════════════════════════════════════════
+local scanTick = 0
+RunService.Heartbeat:Connect(function(dt)
+	scanTick += dt
+	if scanTick < 0.016 then return end
+	scanTick = 0
+
+	local nearest = findNearest()
+
+	if nearest then
+		local rp = getRootPart(nearest)
+		selBox.Adornee    = nearest
+		billboard.Adornee = rp
+		nameLabel.Text    = nearest.Name
+	else
+		selBox.Adornee    = nil
+		billboard.Adornee = nil
+		nameLabel.Text    = ""
+	end
+end)
+
+print("[ESP] Brainrot ESP activo")
